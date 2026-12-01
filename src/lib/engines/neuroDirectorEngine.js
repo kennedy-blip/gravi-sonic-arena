@@ -1,5 +1,9 @@
 export function createNeuroState(width = 800, height = 430, seed = 7) {
-  return { width, height, tick: 0, phase: 1, score: 0, health: 100, combo: 0, bestCombo: 0, parries: 0, misses: 0, lastParry: 0, director: 0.48, projectiles: [], shieldAngle: 0, targetAngle: 0, seed };
+  return {
+    width, height, tick: 0, phase: 1, score: 0, energy: 100, combo: 0,
+    bestCombo: 0, catches: 0, misses: 0, lastCatch: 0, director: 0.48,
+    signals: [], shieldAngle: 0, targetAngle: 0, seed
+  };
 }
 
 export function fibonacciPattern(count, cx, cy, radius, tick = 0) {
@@ -13,37 +17,51 @@ export function fibonacciPattern(count, cx, cy, radius, tick = 0) {
   return points;
 }
 
-export function emitVolley(state, count = 12) {
+export function emitSignalWave(state, count = 10) {
   const cx = state.width / 2, cy = state.height / 2;
   const points = fibonacciPattern(count, cx, cy, Math.min(state.width, state.height) * 0.48, state.tick);
   for (const p of points) {
     const dx = cx - p.x, dy = cy - p.y, len = Math.hypot(dx, dy) || 1;
-    state.projectiles.push({ x: p.x, y: p.y, vx: dx / len * (60 + state.phase * 7), vy: dy / len * (60 + state.phase * 7), angle: Math.atan2(dy, dx), age: 0, id: state.projectiles.length + state.tick });
+    state.signals.push({
+      x: p.x, y: p.y, vx: dx / len * (70 + state.phase * 6),
+      vy: dy / len * (70 + state.phase * 6), age: 0, id: state.signals.length + state.tick
+    });
   }
   return state;
 }
 
-export function parry(state, facingAngle, timestampSeconds) {
-  const nearest = state.projectiles.reduce((best, p) => {
-    const dist = Math.hypot(p.x - state.width / 2, p.y - state.height / 2);
-    return !best || dist < best.dist ? { p, dist } : best;
+export function catchSignal(state, facingAngle, timestampSeconds) {
+  const cx = state.width / 2, cy = state.height / 2;
+  const nearest = state.signals.reduce((best, signal) => {
+    const dist = Math.hypot(signal.x - cx, signal.y - cy);
+    return !best || dist < best.dist ? { signal, dist } : best;
   }, null);
-  const target = nearest ? Math.atan2(nearest.p.y - state.height / 2, nearest.p.x - state.width / 2) : facingAngle;
+  if (!nearest) {
+    state.misses++;
+    state.combo = 0;
+    return { perfect: false, reason: 'no-signal', delta: Math.PI };
+  }
+  const target = Math.atan2(nearest.signal.y - cy, nearest.signal.x - cx);
   const delta = Math.atan2(Math.sin(target - facingAngle), Math.cos(target - facingAngle));
-  const perfect = Math.abs(delta) < 0.42 && nearest && nearest.dist < 110;
+  const speed = Math.hypot(nearest.signal.vx, nearest.signal.vy);
+  const timed = Math.abs(nearest.dist - 82) <= Math.max(2, speed * 0.0325);
+  const aligned = Math.abs(delta) < 0.42;
+  const perfect = timed && aligned;
   if (perfect) {
-    state.projectiles = state.projectiles.filter((p) => p !== nearest.p);
+    state.signals = state.signals.filter((signal) => signal !== nearest.signal);
     state.score += 125 + state.combo * 15;
     state.combo++;
-    state.parries++;
-    state.lastParry = timestampSeconds;
+    state.catches++;
+    state.lastCatch = timestampSeconds;
+    state.energy = Math.min(100, state.energy + 2);
   } else {
     state.combo = 0;
     state.misses++;
-    state.health = Math.max(0, state.health - 8);
+    state.energy = Math.max(0, state.energy - 5);
   }
   state.bestCombo = Math.max(state.bestCombo, state.combo);
-  return { perfect: Boolean(perfect), delta, targetAngle: target };
+  state.targetAngle = target;
+  return { perfect, timed, aligned, delta, targetAngle: target };
 }
 
 export function fittsThroughput(distance, width, movementSeconds) {
@@ -58,17 +76,21 @@ export function hickLatency(choiceCount, a = 0.18, b = 0.12) {
 export function stepNeuro(state, input = {}, dt = 1 / 120) {
   state.tick++;
   state.shieldAngle = input.angle ?? state.shieldAngle;
-  if (state.tick % Math.max(24, 90 - state.phase * 4) === 0) emitVolley(state, 8 + state.phase);
+  if (state.tick % Math.max(24, 90 - state.phase * 4) === 0) emitSignalWave(state, 7 + state.phase);
   const cx = state.width / 2, cy = state.height / 2;
-  for (const p of state.projectiles) {
-    p.x += p.vx * dt; p.y += p.vy * dt; p.age += dt;
-    if (Math.hypot(p.x - cx, p.y - cy) < 28 && p.age > 0.3) {
-      state.health = Math.max(0, state.health - 4);
-      p.age = 99;
+  for (const signal of state.signals) {
+    signal.x += signal.vx * dt;
+    signal.y += signal.vy * dt;
+    signal.age += dt;
+    if (Math.hypot(signal.x - cx, signal.y - cy) < 26) {
+      state.energy = Math.max(0, state.energy - 4);
+      state.misses++;
+      signal.age = 99;
+      state.combo = 0;
     }
   }
-  state.projectiles = state.projectiles.filter((p) => p.age < 99 && p.x > -30 && p.x < state.width + 30 && p.y > -30 && p.y < state.height + 30);
-  state.director = Math.max(0.25, Math.min(0.95, 0.45 + state.combo * 0.012 + (100 - state.health) * 0.001));
+  state.signals = state.signals.filter((signal) => signal.age < 99);
+  state.director = Math.max(0.25, Math.min(0.95, 0.45 + state.combo * 0.012 + (100 - state.energy) * 0.001));
   if (state.tick % 1200 === 0) state.phase++;
   return state;
 }

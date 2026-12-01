@@ -4,7 +4,7 @@
   import { createGravityState, stepGravity, lagrangePoints, trajectoryPreview, resetShip } from '$lib/engines/nbodyGravityEngine.js';
   import { createCymaticState, stepCymatic, chladni, setHarmonic } from '$lib/engines/cymaticChladniEngine.js';
   import { createFluidState, stepFluid, injectFluidJet } from '$lib/engines/navierStokesFluidEngine.js';
-  import { createNeuroState, stepNeuro, parry } from '$lib/engines/neuroDirectorEngine.js';
+  import { createNeuroState, stepNeuro, catchSignal } from '$lib/engines/neuroDirectorEngine.js';
   import { generateWfcLevel, verifyReachability, encodeChallenge, createRecorder, recordInput } from '$lib/engines/deterministicReplayEngine.js';
   import { readGamepad, bindOrientation } from '$lib/engines/crossPlatformInputEngine.js';
   import { playTone, harmonicSound, impactSound, startSynth } from '$lib/engines/proceduralSynthEngine.js';
@@ -24,9 +24,9 @@
   let status = 'INPUT READY';
   let levelCode = '';
   let modeState;
-  let input = { left: false, right: false, thrust: false, fire: false, parry: false, angle: -Math.PI / 2, tiltX: 0, tiltY: 0, pointerX: 0.5, pointerY: 0.5 };
+  let input = { left: false, right: false, thrust: false, catchPulse: false, angle: -Math.PI / 2, tiltX: 0, tiltY: 0, pointerX: 0.5, pointerY: 0.5 };
   let lastPointer = null;
-  let lastParry = false;
+  let lastCatch = false;
   let lastScore = 0;
   let renderer = 'CANVAS 2D / FIXED TICK';
   let orientationCleanup;
@@ -52,7 +52,7 @@
     if (key === 'a' || key === 'arrowleft') input.left = true;
     if (key === 'd' || key === 'arrowright') input.right = true;
     if (key === 'w' || key === 'arrowup') input.thrust = true;
-    if (key === ' ' || key === 'enter') { input.fire = true; input.parry = true; }
+    if (key === ' ' || key === 'enter') input.catchPulse = true;
     if (key === 'r' && modeState && mode === 'orbital') resetShip(modeState);
     if (key === 'p' && mode === 'cymatic') pulseCymatic();
   }
@@ -62,7 +62,7 @@
     if (key === 'a' || key === 'arrowleft') input.left = false;
     if (key === 'd' || key === 'arrowright') input.right = false;
     if (key === 'w' || key === 'arrowup') input.thrust = false;
-    if (key === ' ' || key === 'enter') { input.fire = false; input.parry = false; }
+    if (key === ' ' || key === 'enter') input.catchPulse = false;
   }
 
   function pointerMove(event) {
@@ -86,19 +86,18 @@
   function pointerDown(event) {
     canvas.setPointerCapture?.(event.pointerId);
     pulseHaptic(20, 135).catch(() => {});
-    if (mode === 'orbital') input.fire = true;
     if (mode === 'cymatic') { pulseCymatic(); }
     if (mode === 'fluid') {
       const rect = canvas.getBoundingClientRect();
       injectFluidJet(modeState, (event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height, 1.2, -0.5, 15);
       status = 'VORTEX JET INJECTED';
     }
-    if (mode === 'reflex') executeParry();
+    if (mode === 'reflex') executeCatch();
     if (mode === 'forge') toggleForgeCell(event);
     startSynth().catch(() => {});
   }
 
-  function pointerUp() { input.fire = false; }
+  function pointerUp() {}
 
   function applyPitch(hz) {
     if (!modeState || mode !== 'cymatic' || !Number.isFinite(hz) || hz < 85 || hz > 1046) return;
@@ -138,11 +137,11 @@
     status = 'PHASE INVERSION PULSE';
   }
 
-  function executeParry() {
+  function executeCatch() {
     if (!modeState || mode !== 'reflex') return;
-    const result = parry(modeState, input.angle, performance.now() / 1000);
-    status = result.perfect ? 'PERFECT PARRY // +125' : 'PARRY MISSED // RECOVER';
-    if (result.perfect) impactSound(0.9);
+    const result = catchSignal(modeState, input.angle, performance.now() / 1000);
+    status = result.perfect ? 'SIGNAL CAUGHT // +125' : 'CATCH WINDOW MISSED';
+    if (result.perfect) { playTone(660, 0.14, 'sine', 0.16); pulseHaptic(24, 140).catch(() => {}); }
   }
 
   function toggleForgeCell(event) {
@@ -204,8 +203,12 @@
       ctx.beginPath(); ctx.arc(body.x, body.y, body.radius, 0, Math.PI * 2); ctx.fillStyle = body.color; ctx.fill();
       ctx.beginPath(); ctx.arc(body.x, body.y, body.radius * 0.56, 0, Math.PI * 2); ctx.fillStyle = '#081323'; ctx.fill();
     }
-    for (const t of s.torpedoes) {
-      ctx.beginPath(); ctx.arc(t.x, t.y, 3, 0, Math.PI * 2); ctx.fillStyle = '#ff75ac'; ctx.fill();
+    for (const beacon of s.beacons) {
+      if (!beacon.active) continue;
+      ctx.beginPath(); ctx.arc(beacon.x, beacon.y, beacon.radius + 10, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(246,201,95,.32)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.beginPath(); ctx.arc(beacon.x, beacon.y, beacon.radius, 0, Math.PI * 2);
+      ctx.fillStyle = '#f6c95f'; ctx.shadowColor = '#f6c95f'; ctx.shadowBlur = 13; ctx.fill(); ctx.shadowBlur = 0;
     }
     const ship = s.ship;
     ctx.save(); ctx.translate(ship.x, ship.y); ctx.rotate(ship.angle);
@@ -267,10 +270,10 @@
     ctx.beginPath(); ctx.arc(cx, cy, 52, shieldAngle - 0.46, shieldAngle + 0.46);
     ctx.strokeStyle = '#51e5f1'; ctx.lineWidth = 8; ctx.shadowColor = '#51e5f1'; ctx.shadowBlur = 18; ctx.stroke(); ctx.shadowBlur = 0;
     ctx.beginPath(); ctx.arc(cx, cy, 20, 0, Math.PI * 2); ctx.fillStyle = '#f8fbff'; ctx.fill();
-    for (const p of s.projectiles) {
-      ctx.beginPath(); ctx.arc(p.x, p.y, 4.3, 0, Math.PI * 2); ctx.fillStyle = '#ff5eaa'; ctx.shadowColor = '#ff5eaa'; ctx.shadowBlur = 13; ctx.fill(); ctx.shadowBlur = 0;
+    for (const p of s.signals) {
+      ctx.beginPath(); ctx.arc(p.x, p.y, 4.3, 0, Math.PI * 2); ctx.fillStyle = '#f6c95f'; ctx.shadowColor = '#f6c95f'; ctx.shadowBlur = 13; ctx.fill(); ctx.shadowBlur = 0;
     }
-    ctx.fillStyle = '#f4c969'; ctx.font = '10px monospace'; ctx.fillText('PERFECT PARRY WINDOW / 65 MS TARGET', 18, h - 17);
+    ctx.fillStyle = '#f4c969'; ctx.font = '10px monospace'; ctx.fillText('LIGHT-SIGNAL CATCH WINDOW / 65 MS', 18, h - 17);
     ctx.fillStyle = '#8cebf3'; ctx.fillText('PHASE ' + s.phase + ' / DIRECTOR ' + Math.round(s.director * 100) + '%', w - 210, h - 17);
   }
 
@@ -332,8 +335,8 @@
         if (mode === 'fluid') stepFluid(modeState, { tiltX: input.tiltX, tiltY: input.tiltY }, fixed);
         if (mode === 'reflex') {
           stepNeuro(modeState, { angle: input.angle }, fixed);
-          if (input.parry && !lastParry) executeParry();
-          lastParry = input.parry;
+          if (input.catchPulse && !lastCatch) executeCatch();
+          lastCatch = input.catchPulse;
         }
         if (mode === 'forge') {
           modeState.tick++;
@@ -361,8 +364,8 @@
     };
   });
 
-  $: metricA = mode === 'orbital' ? 'FUEL' : mode === 'cymatic' ? 'HARMONIC' : mode === 'fluid' ? 'VORTEX' : mode === 'reflex' ? 'HEALTH' : 'PATH';
-  $: metricB = mode === 'orbital' ? Math.round(modeState?.fuel ?? 100) + '%' : mode === 'cymatic' ? (modeState?.n ?? 3) + ':' + (modeState?.m ?? 4) : mode === 'fluid' ? '40 × 40' : mode === 'reflex' ? Math.round(modeState?.health ?? 100) + '%' : modeState?.level?.solvable ? 'VERIFIED' : 'CHECK';
+  $: metricA = mode === 'orbital' ? 'FUEL' : mode === 'cymatic' ? 'HARMONIC' : mode === 'fluid' ? 'VORTEX' : mode === 'reflex' ? 'ENERGY' : 'PATH';
+  $: metricB = mode === 'orbital' ? Math.round(modeState?.fuel ?? 100) + '%' : mode === 'cymatic' ? (modeState?.n ?? 3) + ':' + (modeState?.m ?? 4) : mode === 'fluid' ? '40 × 40' : mode === 'reflex' ? Math.round(modeState?.energy ?? 100) + '%' : modeState?.level?.solvable ? 'VERIFIED' : 'CHECK';
 </script>
 
 <div class="game-hud">
@@ -373,7 +376,7 @@
 <canvas class="game-canvas" bind:this={canvas} aria-label={mode + ' physics simulation. Use WASD, arrow keys, space and pointer controls.'}></canvas>
 <div class="game-controls">
   <span>{status}</span>
-  {#if mode === 'forge'}<button class="game-action" on:click={regenerateLevel}>🎲 GENERATE WFC</button>{:else if mode === 'orbital'}<button class="game-action" on:click={() => resetShip(modeState)}>RESET SHIP / R</button>{:else if mode === 'cymatic'}<div style="display:flex;gap:6px"><button class="game-action" on:click={pulseCymatic}>HARMONIC PULSE / P</button><button class="game-action" on:click={togglePitchInput}>{micActive ? 'STOP MIC' : 'ENABLE MIC'}</button></div>{:else if mode === 'reflex'}<button class="game-action" on:click={executeParry}>PARRY / SPACE</button>{:else}<button class="game-action" on:click={() => saveRun()}>SAVE RUN</button>{/if}
+  {#if mode === 'forge'}<button class="game-action" on:click={regenerateLevel}>🎲 GENERATE WFC</button>{:else if mode === 'orbital'}<button class="game-action" on:click={() => resetShip(modeState)}>RESET SHIP / R</button>{:else if mode === 'cymatic'}<div style="display:flex;gap:6px"><button class="game-action" on:click={pulseCymatic}>HARMONIC PULSE / P</button><button class="game-action" on:click={togglePitchInput}>{micActive ? 'STOP MIC' : 'ENABLE MIC'}</button></div>{:else if mode === 'reflex'}<button class="game-action" on:click={executeCatch}>CATCH SIGNAL / SPACE</button>{:else}<button class="game-action" on:click={() => saveRun()}>SAVE RUN</button>{/if}
   <span>WASD MOVE · SPACE ACTION · POINTER AIM</span>
 </div>
 {#if mode === 'forge'}<div class="mode-readout"><strong>{modeState?.level?.solvable ? 'SOLVABLE' : 'BLOCKED'}</strong><button class="game-action" style="pointer-events:auto;margin-top:7px" on:click={() => { navigator.clipboard?.writeText(levelCode); status = 'CHALLENGE CODE COPIED'; }}>COPY CHALLENGE</button></div>{/if}

@@ -15,10 +15,10 @@
   import { startSynth, stopSynth } from '$lib/engines/proceduralSynthEngine.js';
 
   const modes = [
-    { id: 'orbital', title: 'Orbital Slingshot', subtitle: 'N-body gravity · orbital artillery', tag: '01', icon: '◉' },
+    { id: 'orbital', title: 'Orbital Navigator', subtitle: 'N-body gravity · energy beacon collection', tag: '01', icon: '◉' },
     { id: 'cymatic', title: 'Cymatic Resonance', subtitle: 'Standing waves · harmonic control', tag: '02', icon: '∿' },
     { id: 'fluid', title: 'Plasma Labyrinth', subtitle: 'Stable fluids · gyro gimbal', tag: '03', icon: '⌁' },
-    { id: 'reflex', title: 'Neuro-Reflex Colosseum', subtitle: 'Parry timing · adaptive director', tag: '04', icon: '✳' },
+    { id: 'reflex', title: 'Neuro-Reflex Signal Arena', subtitle: '65 ms signal catches · adaptive focus director', tag: '04', icon: '✳' },
     { id: 'forge', title: 'Forge & Replay Vault', subtitle: 'WFC levels · deterministic ghosts', tag: '05', icon: '⌘' }
   ];
 

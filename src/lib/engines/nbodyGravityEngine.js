@@ -15,7 +15,7 @@ export function createGravityState(width = 800, height = 430, seed = 1) {
       { x: cx - 65, y: cy, vx: 0, vy: -0.18, mass: 6200, radius: 25, color: '#ffc96b', spin: 0.08 },
       { x: cx + 65, y: cy, vx: 0, vy: 0.18, mass: 6200, radius: 25, color: '#47d8ef', spin: -0.06 }
     ],
-    torpedoes: [], particles: [], seed
+    beacons: Array.from({ length: 8 }, (_, index) => ({ x: cx + Math.cos(index * Math.PI / 4) * 210, y: cy + Math.sin(index * Math.PI / 4) * 150, radius: 6, active: true, cooldown: 0, index })), particles: [], seed
   };
 }
 
@@ -75,23 +75,21 @@ export function stepGravity(state, input = {}, dt = 1 / 120) {
   leapfrog(state, w1 * dt);
   state.tick++;
 
-  for (const torpedo of state.torpedoes) {
-    torpedo.x += torpedo.vx * dt;
-    torpedo.y += torpedo.vy * dt;
-    torpedo.life -= dt;
-    for (const body of state.bodies) {
-      if (Math.hypot(torpedo.x - body.x, torpedo.y - body.y) < body.radius + 8) {
-        torpedo.life = 0;
-        state.score += 50;
+  for (const beacon of state.beacons) {
+    if (beacon.active && Math.hypot(ship.x - beacon.x, ship.y - beacon.y) < 20) {
+      beacon.active = false;
+      beacon.cooldown = 3.5;
+      state.score += 100;
+    } else if (!beacon.active) {
+      beacon.cooldown -= dt;
+      if (beacon.cooldown <= 0) {
+        const angle = state.tick * 0.017 + beacon.index * Math.PI / 4;
+        beacon.x = state.width / 2 + Math.cos(angle) * (150 + beacon.index * 3);
+        beacon.y = state.height / 2 + Math.sin(angle) * Math.min(150, state.height * 0.34);
+        beacon.active = true;
       }
     }
   }
-  state.torpedoes = state.torpedoes.filter((t) => t.life > 0 && t.x > -50 && t.x < state.width + 50 && t.y > -50 && t.y < state.height + 50);
-  if (input.fire && ship.cooldown <= 0) {
-    state.torpedoes.push({ x: ship.x, y: ship.y, vx: ship.vx + Math.cos(ship.angle) * 235, vy: ship.vy + Math.sin(ship.angle) * 235, life: 2.2 });
-    ship.cooldown = 0.24;
-  }
-  ship.cooldown = Math.max(0, ship.cooldown - dt);
   return state;
 }
 

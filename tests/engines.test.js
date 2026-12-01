@@ -32,7 +32,7 @@ test('fluid grid accepts a jet and remains finite', () => {
 test('reflex metrics return bounded positive values', () => {
   const state = createNeuroState(800, 420);
   for (let i = 0; i < 240; i++) stepNeuro(state, {}, 1 / 120);
-  assert.ok(state.projectiles.length > 0);
+  assert.ok(state.signals.length > 0);
   assert.ok(fittsThroughput(120, 20, 0.3).bitsPerSecond > 0);
   assert.ok(hickLatency(4) > 0);
 });

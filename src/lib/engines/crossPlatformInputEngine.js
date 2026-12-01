@@ -1,5 +1,5 @@
 export function createInputState() {
-  return { left: false, right: false, thrust: false, fire: false, parry: false, angle: 0, tiltX: 0, tiltY: 0, pointerX: 0.5, pointerY: 0.5, connectedGamepad: false, gamepadIndex: -1 };
+  return { left: false, right: false, thrust: false, catchPulse: false, angle: 0, tiltX: 0, tiltY: 0, pointerX: 0.5, pointerY: 0.5, connectedGamepad: false, gamepadIndex: -1 };
 }
 
 export function attachInputHandlers(target, state, onInput = () => {}) {
@@ -47,8 +47,7 @@ export function readGamepad(state) {
   const x = axis(pad.axes[0] || 0), y = axis(pad.axes[1] || 0);
   state.left = x < -0.25; state.right = x > 0.25;
   state.thrust = y < -0.25 || Boolean(pad.buttons[0]?.pressed);
-  state.fire = Boolean(pad.buttons[1]?.pressed);
-  state.parry = Boolean(pad.buttons[2]?.pressed);
+  state.catchPulse = Boolean(pad.buttons[2]?.pressed);
   if (Math.abs(x) + Math.abs(y) > 0.1) state.angle = Math.atan2(y, x);
   return state;
 }
