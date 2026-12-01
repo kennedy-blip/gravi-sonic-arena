@@ -1,0 +1,11 @@
+{
+  "name": "Gravi-Sonic Arena",
+  "short_name": "GraviSonic",
+  "description": "Five physics-driven arcade arenas.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070b16",
+  "theme_color": "#070b16",
+  "orientation": "any",
+  "icons": []
+}

@@ -1,0 +1,96 @@
+name: Build Web + Android APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Install and build web application
+        run: |
+          npm install
+          npm run build
+      - name: Generate native Capacitor project and install plugins
+        run: |
+          mkdir -p /tmp/gsa-native-plugins
+          cp -R android/app/src/main/java/com/gravisonic/plugins/. /tmp/gsa-native-plugins/
+          rm -rf android
+          npx cap add android
+          mkdir -p android/app/src/main/java/com/gravisonic/plugins
+          cp -R /tmp/gsa-native-plugins/. android/app/src/main/java/com/gravisonic/plugins/
+          mkdir -p android/app/src/main/java/com/gravisonic/arena
+          cat > android/app/src/main/java/com/gravisonic/arena/MainActivity.kt <<'EOF'
+          package com.gravisonic.arena
+          import com.getcapacitor.BridgeActivity
+          import com.gravisonic.plugins.GameSensorDeckPlugin
+          import com.gravisonic.plugins.TactileHapticEnginePlugin
+          class MainActivity : BridgeActivity() {
+            override fun onCreate(savedInstanceState: android.os.Bundle?) {
+              registerPlugin(GameSensorDeckPlugin::class.java)
+              registerPlugin(TactileHapticEnginePlugin::class.java)
+              super.onCreate(savedInstanceState)
+            }
+          }
+          EOF
+          python - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
+          permission = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n'
+          if "android.permission.RECORD_AUDIO" not in content:
+              content = content.replace("<application", permission + "    <application", 1)
+          manifest.write_text(content)
+          PY
+          npx cap sync android
+      - name: Build debug APK
+        run: |
+          cd android
+          gradle wrapper --gradle-version 8.11.1
+          ./gradlew assembleDebug --no-daemon
+      - name: Stage APK
+        run: |
+          mkdir -p static/downloads
+          cp android/app/build/outputs/apk/debug/app-debug.apk static/downloads/gravi-sonic-arena-v1.0.0.apk
+          sha256sum static/downloads/gravi-sonic-arena-v1.0.0.apk | tee static/downloads/SHA256SUMS.txt
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gravi-sonic-arena-android-debug
+          path: |
+            static/downloads/gravi-sonic-arena-v1.0.0.apk
+            static/downloads/SHA256SUMS.txt
+          if-no-files-found: error
+      - name: Publish APK GitHub Release for version tags
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            static/downloads/gravi-sonic-arena-v1.0.0.apk \
+            static/downloads/SHA256SUMS.txt \
+            --title "Gravi-Sonic Arena $GITHUB_REF_NAME" \
+            --notes "Automated Android debug build from commit $GITHUB_SHA."
