@@ -32,7 +32,7 @@ function acceleration(body, bodies) {
     const weakRelativity = 1 + Math.min(0.16, 0.000015 * speed2 / Math.max(1, r2));
     ax += G * source.mass * dx * invR3 * weakRelativity;
     ay += G * source.mass * dy * invR3 * weakRelativity;
-    const frameDrag = source.spin * 0.00008 * angular * invR3;
+    const frameDrag = (source.spin ?? 0) * 0.00008 * angular * invR3;
     ax += -dy * frameDrag;
     ay += dx * frameDrag;
   }

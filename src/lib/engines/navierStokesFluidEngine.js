@@ -70,8 +70,8 @@ export function stepFluid(state, input = {}, dt = 1 / 120) {
   if (input.tiltX || input.tiltY) {
     for (let y = 2; y < N - 2; y += 3) for (let x = 2; x < N - 2; x += 3) {
       const i = ix(x, y);
-      state.u[i] += clamp(input.tiltX, -1, 1) * 0.04;
-      state.v[i] += clamp(input.tiltY, -1, 1) * 0.04;
+      state.u[i] += clamp(input.tiltX ?? 0, -1, 1) * 0.04;
+      state.v[i] += clamp(input.tiltY ?? 0, -1, 1) * 0.04;
     }
   }
   diffuse(state.u, state.u0, 0.000035);
