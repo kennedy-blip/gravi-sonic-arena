@@ -34,10 +34,14 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - name: Install and build web application
+      - name: Install dependencies and run engine tests
         run: |
           npm install
-          npm run build
+          npm test
+      - name: Build Vercel web application
+        run: npm run build
+      - name: Verify prerendered Capacitor entry
+        run: test -s .vercel/output/static/index.html
       - name: Generate native Capacitor project and install plugins
         run: |
           mkdir -p /tmp/gsa-native-plugins

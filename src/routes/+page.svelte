@@ -1,7 +1,3 @@
-<script context="module">
-  export const prerender = true;
-</script>
-
 <script>
   import OrbitalSlingshotArena from '$lib/components/OrbitalSlingshotArena.svelte';
   import CymaticResonanceArena from '$lib/components/CymaticResonanceArena.svelte';
